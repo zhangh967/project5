@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🚗 养车成本 · 云端同步</title>
+    <!-- Supabase JS SDK -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2">
+    </script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js">
+    </script>
+    <!-- SheetJS (XLSX) -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js">
+    </script>
+    <style>
+        /* ===== 样式 ===== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', Roboto, system-ui, sans-serif;
+            background: #f1f5f9;
+            color: #0b1a33;
+            padding: 20px;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1360px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+            background: linear-gradient(135deg, #0b1a33 0%, #1a3a6b 100%);
+            border-radius: 20px;
+            padding: 22px 32px;
+            margin-bottom: 28px;
+            box-shadow: 0 12px 30px rgba(11, 26, 51, 0.30);
+            color: #fff;
+        }
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .header-left .icon {
+            font-size: 34px;
+        }
+        .header-left h1 {
+            font-size: 26px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+        }
+        .header-left h1 span {
+            font-weight: 300;
+            color: #94b9ff;
+        }
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            font-size: 14px;
+            color: #b6d0f0;
+        }
+        .header-right .user-info {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 4px 18px;
+            border-radius: 40px;
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .header-right .btn-logout {
+            background: rgba(255, 255, 255, 0.15);
+            border: none;
+            color: #fff;
+            padding: 4px 16px;
+            border-radius: 40px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: 0.2s;
+        }
+        .header-right .btn-logout:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+        .dot-online {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4ade80;
+            margin-right: 4px;
+            animation: pulse-dot 2s infinite;
+        }
+        @keyframes pulse-dot {
+            0%,
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.4;
+                transform: scale(0.85);
+            }
+        }
+        #authOverlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(11, 26, 51, 0.75);
+            backdrop-filter: blur(6px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 0.3s;
+        }
+        #authOverlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+        .auth-card {
+            background: #fff;
+            border-radius: 28px;
+            padding: 40px 36px;
+            max-width: 420px;
+            width: 90%;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+        }
+        .auth-card h2 {
+            font-size: 24px;
+            margin-bottom: 8px;
+            color: #0b1a33;
+        }
+        .auth-card p {
+            color: #6b7e9e;
+            font-size: 14px;
+            margin-bottom: 24px;
+        }
+        .auth-card .form-group {
+            margin-bottom: 16px;
+        }
+        .auth-card .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: #3d506e;
+            margin-bottom: 4px;
+        }
+        .auth-card .form-group input {
+            width: 100%;
+            padding: 10px 14px;
+            border: 1.5px solid #dfe6ef;
+            border-radius: 12px;
+            font-size: 15px;
+            font-family: inherit;
+            background: #fafcff;
+            transition: border 0.2s;
+        }
+        .auth-card .form-group input:focus {
+            outline: none;
+            border-color: #2b6ed7;
+            box-shadow: 0 0 0 4px rgba(43, 110, 215, 0.12);
+        }
+        .auth-card .auth-actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+            flex-wrap: wrap;
+        }
+        .auth-card .auth-actions .btn {
+            flex: 1;
+            justify-content: center;
+        }
+        .auth-card .auth-error {
+            color: #dc2626;
+            font-size: 13px;
+            margin-top: 12px;
+            min-height: 20px;
+        }
+        .auth-card .auth-loading {
+            color: #2b6ed7;
+            font-size: 13px;
+        }
+        .card {
+            background: #ffffff;
+            border-radius: 18px;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.05);
+            padding: 24px 28px;
+            transition: box-shadow 0.2s;
+            margin-bottom: 24px;
+        }
+        .card:hover {
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+        }
+        .card-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #0b1a33;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .card-title .badge {
+            background: #eaf1fd;
+            color: #1a4a8a;
+            font-size: 12px;
+            font-weight: 500;
+            padding: 2px 14px;
+            border-radius: 30px;
+            margin-left: auto;
+            white-space: nowrap;
+        }
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 14px 18px;
+            align-items: end;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .form-group label {
+            font-size: 13px;
+            font-weight: 500;
+            color: #3d506e;
+            letter-spacing: 0.2px;
+        }
+        .form-group input,
+        .form-group select {
+            padding: 10px 14px;
+            border: 1.5px solid #dfe6ef;
+            border-radius: 12px;
+            font-size: 15px;
+            font-family: inherit;
+            background: #fafcff;
+            transition: border 0.2s, box-shadow 0.2s;
+            width: 100%;
+            color: #0b1a33;
+        }
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #2b6ed7;
+            box-shadow: 0 0 0 4px rgba(43, 110, 215, 0.12);
+            background: #fff;
+        }
+        .form-group input::placeholder {
+            color: #b0bed2;
+        }
+        .form-actions {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+            padding-top: 6px;
+            grid-column: 1 / -1;
+        }
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 28px;
+            border: none;
+            border-radius: 40px;
+            font-size: 15px;
+            font-weight: 600;
+            font-family: inherit;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #eef3fc;
+            color: #0b1a33;
+            white-space: nowrap;
+        }
+        .btn-primary {
+            background: #1a4a8a;
+            color: #fff;
+            box-shadow: 0 4px 14px rgba(26, 74, 138, 0.30);
+        }
+        .btn-primary:hover {
+            background: #0f3a6e;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 22px rgba(26, 74, 138, 0.35);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+        .btn-success {
+            background: #16a34a;
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.30);
+        }
+        .btn-success:hover {
+            background: #15803d;
+            transform: translateY(-2px);
+        }
+        .btn-danger {
+            background: #dc2626;
+            color: #fff;
+        }
+        .btn-danger:hover {
+            background: #b91c1c;
+        }
+        .btn-outline {
+            background: transparent;
+            border: 1.5px solid #dfe6ef;
+        }
+        .btn-outline:hover {
+            background: #f0f4f9;
+            border-color: #b0bed2;
+        }
+        .btn-sm {
+            padding: 6px 16px;
+            font-size: 13px;
+            border-radius: 30px;
+        }
+        .btn-icon {
+            padding: 6px 12px;
+            font-size: 13px;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        .stat-item {
+            background: #fff;
+            border-radius: 16px;
+            padding: 16px 18px;
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+            border-left: 4px solid #3b82f6;
+            transition: transform 0.2s;
+        }
+        .stat-item:hover {
+            transform: translateY(-3px);
+        }
+        .stat-item .stat-label {
+            font-size: 13px;
+            font-weight: 500;
+            color: #6b7e9e;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .stat-item .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #0b1a33;
+            margin-top: 2px;
+            letter-spacing: 0.3px;
+        }
+        .stat-item .stat-value .currency {
+            font-size: 15px;
+            font-weight: 500;
+            color: #6b7e9e;
+            margin-right: 2px;
+        }
+        .stat-item.color-fuel {
+            border-left-color: #22c55e;
+        }
+        .stat-item.color-maintain {
+            border-left-color: #3b82f6;
+        }
+        .stat-item.color-insure {
+            border-left-color: #f59e0b;
+        }
+        .stat-item.color-replace {
+            border-left-color: #ef4444;
+        }
+        .stat-item.color-total {
+            border-left-color: #8b5cf6;
+        }
+        .pivot-table-wrap {
+            overflow-x: auto;
+            border-radius: 14px;
+            border: 1px solid #eef3fc;
+        }
+        .pivot-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            min-width: 500px;
+        }
+        .pivot-table th {
+            background: #f8faff;
+            padding: 12px 16px;
+            text-align: center;
+            font-weight: 600;
+            color: #0b1a33;
+            border-bottom: 2px solid #eef3fc;
+            white-space: nowrap;
+        }
+        .pivot-table td {
+            padding: 10px 16px;
+            text-align: center;
+            border-bottom: 1px solid #f0f4f9;
+            color: #0b1a33;
+        }
+        .pivot-table .month-label {
+            font-weight: 600;
+            text-align: left;
+            color: #0b1a33;
+        }
+        .pivot-table .row-total {
+            font-weight: 700;
+            color: #1a4a8a;
+        }
+        .pivot-table .col-total {
+            font-weight: 700;
+            background: #f8faff;
+        }
+        .pivot-table tr:hover td {
+            background: #fafcff;
+        }
+        .pivot-empty {
+            text-align: center;
+            padding: 32px 16px;
+            color: #8a9bb8;
+        }
+        .pivot-empty .big-icon {
+            font-size: 40px;
+            display: block;
+            margin-bottom: 8px;
+        }
+        .chart-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        .chart-box {
+            position: relative;
+            min-height: 260px;
+        }
+        .chart-box canvas {
+            width: 100% !important;
+            height: auto !important;
+            max-height: 280px;
+        }
+        .chart-toolbar {
+            display: flex;
+            gap: 12px;
+            margin-top: 14px;
+            flex-wrap: wrap;
+        }
+        .table-wrapper {
+            overflow-x: auto;
+            border-radius: 14px;
+            border: 1px solid #eef3fc;
+        }
+        .detail-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+            min-width: 500px;
+        }
+        .detail-table thead {
+            background: #f8faff;
+            border-bottom: 2px solid #eef3fc;
+        }
+        .detail-table th {
+            padding: 12px 16px;
+            text-align: left;
+            font-weight: 600;
+            color: #0b1a33;
+            font-size: 13px;
+            letter-spacing: 0.2px;
+            white-space: nowrap;
+        }
+        .detail-table td {
+            padding: 10px 16px;
+            border-bottom: 1px solid #f0f4f9;
+            color: #0b1a33;
+            vertical-align: middle;
+        }
+        .detail-table tr:hover td {
+            background: #f8fbff;
+        }
+        .detail-table tr:last-child td {
+            border-bottom: none;
+        }
+        .type-badge {
+            display: inline-block;
+            padding: 2px 14px;
+            border-radius: 40px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .type-badge.fuel {
+            background: #dcfce7;
+            color: #15803d;
+        }
+        .type-badge.maintain {
+            background: #dbeafe;
+            color: #1d4ed8;
+        }
+        .type-badge.insure {
+            background: #fef3c7;
+            color: #b45309;
+        }
+        .type-badge.replace {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 36px 16px;
+            color: #8a9bb8;
+        }
+        .empty-state .big-icon {
+            font-size: 44px;
+            display: block;
+            margin-bottom: 10px;
+        }
+        .table-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        .table-toolbar .info {
+            font-size: 14px;
+            color: #6b7e9e;
+        }
+        .toast-container {
+            position: fixed;
+            top: 24px;
+            right: 24px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 380px;
+        }
+        .toast {
+            padding: 14px 22px;
+            border-radius: 14px;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 500;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+            animation: slideIn 0.35s ease forwards;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .toast.success {
+            background: #16a34a;
+        }
+        .toast.error {
+            background: #dc2626;
+        }
+        .toast.info {
+            background: #2563eb;
+        }
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(40px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+        .toast.hide {
+            animation: slideOut 0.3s ease forwards;
+        }
+        @keyframes slideOut {
+            from {
+                opacity: 1;
+                transform: translateX(0);
+            }
+            to {
+                opacity: 0;
+                transform: translateX(40px);
+            }
+        }
+        @media (max-width: 1000px) {
+            .chart-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+        @media (max-width: 700px) {
+            body {
+                padding: 12px;
+            }
+            .header {
+                padding: 16px 18px;
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+            .header-left h1 {
+                font-size: 20px;
+            }
+            .header-right {
+                font-size: 12px;
+                flex-wrap: wrap;
+            }
+            .header-right .user-info {
+                width: 100%;
+                justify-content: space-between;
+            }
+            .card {
+                padding: 16px 16px;
+            }
+            .form-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+            .form-actions {
+                grid-column: 1 / -1;
+                justify-content: stretch;
+            }
+            .form-actions .btn {
+                flex: 1;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr 1fr 1fr;
+                gap: 10px;
+            }
+            .stat-item .stat-value {
+                font-size: 20px;
+            }
+            .stat-item {
+                padding: 12px 14px;
+            }
+            .table-toolbar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .toast-container {
+                left: 12px;
+                right: 12px;
+                top: 12px;
+                max-width: 100%;
+            }
+            .auth-card {
+                padding: 30px 20px;
+            }
+        }
+        @media (max-width: 480px) {
+            .form-grid {
+                grid-template-columns: 1fr;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            .header-left h1 {
+                font-size: 17px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- ===== 登录遮罩 ===== -->
+    <div id="authOverlay">
+        <div class="auth-card">
+            <h2>🚗 养车成本</h2>
+            <p>登录以同步您的数据</p>
+            <div id="authForm">
+                <div class="form-group">
+                    <label>📧 邮箱</label>
+                    <input type="email" id="authEmail" placeholder="your@email.com" />
+                </div>
+                <div class="form-group">
+                    <label>🔒 密码</label>
+                    <input type="password" id="authPassword" placeholder="至少6位" />
+                </div>
+                <div class="auth-actions">
+                    <button class="btn btn-primary" id="authLoginBtn">登录</button>
+                    <button class="btn btn-outline" id="authRegisterBtn">注册</button>
+                </div>
+                <div id="authMessage" class="auth-error"></div>
+                <div id="authLoading" class="auth-loading" style="display:none;">⏳ 处理中...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== 主界面 ===== -->
+    <div class="container" id="mainApp" style="display:none;">
+
+        <header class="header">
+            <div class="header-left">
+                <span class="icon">🚗</span>
+                <h1>养车成本 <span>· 月度透视</span></h1>
+            </div>
+            <div class="header-right">
+                <span class="dot-online"></span>
+                <span class="user-info" id="userInfo">
+                    <span id="userEmail">用户</span>
+                    <button class="btn-logout" id="logoutBtn">退出</button>
+                </span>
+            </div>
+        </header>
+
+        <!-- 添加记录 -->
+        <section class="card">
+            <div class="card-title">
+                📝 添加记录
+                <span class="badge">所有字段必填</span>
+            </div>
+            <form id="recordForm" autocomplete="off">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="dateInput">📅 日期</label>
+                        <input type="date" id="dateInput" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="typeInput">📂 费用类型</label>
+                        <select id="typeInput" required>
+                            <option value="加油">⛽ 加油</option>
+                            <option value="保养">🔧 保养</option>
+                            <option value="保险">🛡️ 保险</option>
+                            <option value="换件">🔩 换件</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="amountInput">💰 金额 (元)</label>
+                        <input type="number" id="amountInput" placeholder="0.00" min="0.01" step="0.01" required />
+                    </div>
+                    <div class="form-group">
+                        <label for="noteInput">📝 备注</label>
+                        <input type="text" id="noteInput" placeholder="可选" maxlength="30" />
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" id="addBtn">➕ 添加记录</button>
+                        <button type="reset" class="btn btn-outline">🔄 清空表单</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <!-- 统计概览 -->
+        <section class="stats-grid" id="statsGrid">
+            <div class="stat-item color-total">
+                <div class="stat-label">📊 总费用</div>
+                <div class="stat-value"><span class="currency">¥</span><span id="statTotal">0.00</span></div>
+            </div>
+            <div class="stat-item color-fuel">
+                <div class="stat-label">⛽ 加油</div>
+                <div class="stat-value"><span class="currency">¥</span><span id="statFuel">0.00</span></div>
+            </div>
+            <div class="stat-item color-maintain">
+                <div class="stat-label">🔧 保养</div>
+                <div class="stat-value"><span class="currency">¥</span><span id="statMaintain">0.00</span></div>
+            </div>
+            <div class="stat-item color-insure">
+                <div class="stat-label">🛡️ 保险</div>
+                <div class="stat-value"><span class="currency">¥</span><span id="statInsure">0.00</span></div>
+            </div>
+            <div class="stat-item color-replace">
+                <div class="stat-label">🔩 换件</div>
+                <div class="stat-value"><span class="currency">¥</span><span id="statReplace">0.00</span></div>
+            </div>
+        </section>
+
+        <!-- 月度透视 -->
+        <section class="card pivot-section">
+            <div class="card-title">
+                📆 月度数据透视
+                <span class="badge">按月汇总各类费用</span>
+            </div>
+            <div class="pivot-table-wrap" id="pivotWrap">
+                <!-- 动态渲染 -->
+            </div>
+            <div style="display:flex; gap:12px; margin-top:16px; flex-wrap:wrap;">
+                <button class="btn btn-success btn-sm" id="downloadPivotExcelBtn">📊 下载透视表 (Excel)</button>
+                <button class="btn btn-outline btn-sm" id="downloadPivotCsvBtn">📥 下载透视表 (CSV)</button>
+            </div>
+        </section>
+
+        <!-- 图表 -->
+        <section class="card">
+            <div class="card-title">
+                📈 费用图表
+                <span class="badge">点击下载</span>
+            </div>
+            <div class="chart-grid">
+                <div class="chart-box">
+                    <canvas id="pieChart"></canvas>
+                    <div class="chart-toolbar">
+                        <button class="btn btn-success btn-sm" id="downloadPieBtn">⬇ 下载饼图</button>
+                    </div>
+                </div>
+                <div class="chart-box">
+                    <canvas id="barChart"></canvas>
+                    <div class="chart-toolbar">
+                        <button class="btn btn-success btn-sm" id="downloadBarBtn">⬇ 下载柱状图</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 明细记录 -->
+        <section class="card">
+            <div class="card-title">
+                📋 记录明细
+                <span class="badge" id="recordCount">0 条</span>
+            </div>
+            <div class="table-wrapper">
+                <table class="detail-table">
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>类型</th>
+                            <th>金额 (¥)</th>
+                            <th>备注</th>
+                            <th style="text-align:center;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="detailBody">
+                        <!-- 由 JS 渲染 -->
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-toolbar">
+                <span class="info" id="tableInfo">共 0 条记录</span>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn btn-outline btn-sm" id="downloadDetailCsvBtn">📥 下载明细 (CSV)</button>
+                    <button class="btn btn-danger btn-sm" id="clearAllBtn">🗑 清空所有</button>
+                </div>
+            </div>
+        </section>
+
+        <footer style="text-align:center; padding:18px 0 6px; font-size:13px; color:#8a9bb8; border-top:1px solid #eef3fc; margin-top:8px;">
+            🚗 养车成本统计 · 数据云端同步 (Supabase) · 登录后跨设备可用
+        </footer>
+    </div>
+
+    <!-- ===== Toast 容器 ===== -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <!-- ================================================================ -->
+    <!--  JavaScript 逻辑 (Supabase 版本)                                  -->
+    <!-- ================================================================ -->
+    <script>
+        (function() {
+            'use strict';
+
+            // ================================================================
+            //  🔑 您的 Supabase 配置
+            // ================================================================
+            const SUPABASE_URL = 'https://wwyxpdyeyuextceqmyuc.supabase.co';
+            const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind3eXhwZHlleXVleHRjZXFteXVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUyODU0NDgsImV4cCI6MjEwMDg2MTQ0OH0.c6A09XF96t2Y2MRIy7lrvsMMOTi3pZ-Ul-pJ0rhd9c8';
+
+            // 初始化 Supabase 客户端
+            const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+            // ================================================================
+            //  全局状态
+            // ================================================================
+            let records = [];
+            let currentUser = null;
+            let isProcessing = false;
+
+            // DOM 引用
+            const $ = sel => document.querySelector(sel);
+            const $$ = sel => document.querySelectorAll(sel);
+
+            const authOverlay = $('#authOverlay');
+            const mainApp = $('#mainApp');
+            const authEmail = $('#authEmail');
+            const authPassword = $('#authPassword');
+            const authLoginBtn = $('#authLoginBtn');
+            const authRegisterBtn = $('#authRegisterBtn');
+            const authMessage = $('#authMessage');
+            const authLoading = $('#authLoading');
+            const userEmail = $('#userEmail');
+            const logoutBtn = $('#logoutBtn');
+
+            const form = $('#recordForm');
+            const dateInput = $('#dateInput');
+            const typeInput = $('#typeInput');
+            const amountInput = $('#amountInput');
+            const noteInput = $('#noteInput');
+            const addBtn = $('#addBtn');
+            const detailBody = $('#detailBody');
+            const recordCount = $('#recordCount');
+            const tableInfo = $('#tableInfo');
+            const statTotal = $('#statTotal');
+            const statFuel = $('#statFuel');
+            const statMaintain = $('#statMaintain');
+            const statInsure = $('#statInsure');
+            const statReplace = $('#statReplace');
+            const pivotWrap = $('#pivotWrap');
+
+            // Toast
+            function showToast(message, type = 'info') {
+                const container = $('#toastContainer');
+                const toast = document.createElement('div');
+                toast.className = `toast ${type}`;
+                const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+                toast.innerHTML = `${icons[type] || 'ℹ️'} ${message}`;
+                container.appendChild(toast);
+                setTimeout(() => {
+                    toast.classList.add('hide');
+                    setTimeout(() => toast.remove(), 350);
+                }, 2800);
+            }
+
+            function fmtMoney(v) { return Number(v).toFixed(2); }
+
+            const TYPE_LIST = ['加油', '保养', '保险', '换件'];
+            const TYPE_MAP = { '加油': 'fuel', '保养': 'maintain', '保险': 'insure', '换件': 'replace' };
+            const COLORS = { fuel: '#22c55e', maintain: '#3b82f6', insure: '#f59e0b', replace: '#ef4444' };
+
+            // ================================================================
+            //  认证逻辑
+            // ================================================================
+            function setAuthLoading(loading) {
+                authLoading.style.display = loading ? 'block' : 'none';
+                authLoginBtn.disabled = loading;
+                authRegisterBtn.disabled = loading;
+            }
+
+            function showAuthError(msg) {
+                authMessage.textContent = msg;
+            }
+
+            authLoginBtn.addEventListener('click', async () => {
+                const email = authEmail.value.trim();
+                const pwd = authPassword.value;
+                if (!email || !pwd) { showAuthError('请输入邮箱和密码'); return; }
+                setAuthLoading(true);
+                showAuthError('');
+                const { error } = await supabase.auth.signInWithPassword({ email, password: pwd });
+                setAuthLoading(false);
+                if (error) {
+                    showAuthError(error.message);
+                } else {
+                    showToast('登录成功', 'success');
+                }
+            });
+
+            authRegisterBtn.addEventListener('click', async () => {
+                const email = authEmail.value.trim();
+                const pwd = authPassword.value;
+                if (!email || !pwd) { showAuthError('请输入邮箱和密码'); return; }
+                if (pwd.length < 6) { showAuthError('密码至少6位'); return; }
+                setAuthLoading(true);
+                showAuthError('');
+                const { error } = await supabase.auth.signUp({ email, password: pwd });
+                setAuthLoading(false);
+                if (error) {
+                    showAuthError(error.message);
+                } else {
+                    showToast('注册成功，请登录', 'success');
+                }
+            });
+
+            logoutBtn.addEventListener('click', async () => {
+                if (confirm('确定退出登录吗？')) {
+                    await supabase.auth.signOut();
+                }
+            });
+
+            // 认证状态监听
+            supabase.auth.onAuthStateChange((event, session) => {
+                if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+                    currentUser = session.user;
+                    userEmail.textContent = session.user.email || '用户';
+                    authOverlay.classList.add('hidden');
+                    mainApp.style.display = 'block';
+                    loadRecordsFromSupabase();
+                } else if (event === 'SIGNED_OUT') {
+                    currentUser = null;
+                    records = [];
+                    mainApp.style.display = 'none';
+                    authOverlay.classList.remove('hidden');
+                    refreshAll();
+                    authPassword.value = '';
+                    showAuthError('');
+                    form.reset();
+                    setDefaultDate();
+                }
+            });
+
+            // ================================================================
+            //  数据操作
+            // ================================================================
+            async function loadRecordsFromSupabase() {
+                if (!currentUser) return;
+                const { data, error } = await supabase
+                    .from('records')
+                    .select('*')
+                    .eq('user_id', currentUser.id)
+                    .order('date', { ascending: false });
+                if (error) {
+                    showToast('读取数据失败: ' + error.message, 'error');
+                    console.error(error);
+                    return;
+                }
+                records = data || [];
+                refreshAll();
+                showToast(`已加载 ${records.length} 条记录`, 'info');
+            }
+
+            async function addRecord(date, type, amount, note) {
+                if (!currentUser) { showToast('请先登录', 'error'); return; }
+                if (isProcessing) return;
+                isProcessing = true;
+                addBtn.disabled = true;
+                const newRecord = {
+                    user_id: currentUser.id,
+                    date,
+                    type,
+                    amount: parseFloat(amount),
+                    note: note.trim() || '-'
+                };
+                const { data, error } = await supabase
+                    .from('records')
+                    .insert(newRecord)
+                    .select()
+                    .single();
+                isProcessing = false;
+                addBtn.disabled = false;
+                if (error) {
+                    showToast('添加失败: ' + error.message, 'error');
+                    return;
+                }
+                records.unshift(data);
+                refreshAll();
+                showToast(`✅ 已添加 ${type} ¥${fmtMoney(amount)}`, 'success');
+            }
+
+            async function deleteRecord(id) {
+                if (!currentUser) return;
+                if (isProcessing) return;
+                isProcessing = true;
+                const { error } = await supabase
+                    .from('records')
+                    .delete()
+                    .eq('id', id)
+                    .eq('user_id', currentUser.id);
+                isProcessing = false;
+                if (error) {
+                    showToast('删除失败: ' + error.message, 'error');
+                    return;
+                }
+                records = records.filter(r => r.id !== id);
+                refreshAll();
+                showToast('已删除记录', 'success');
+            }
+
+            async function clearAllRecords() {
+                if (!currentUser) return;
+                if (records.length === 0) { showToast('暂无数据', 'info'); return; }
+                if (!confirm('⚠️ 确定清空所有数据？不可恢复！')) return;
+                if (isProcessing) return;
+                isProcessing = true;
+                const { error } = await supabase
+                    .from('records')
+                    .delete()
+                    .eq('user_id', currentUser.id);
+                isProcessing = false;
+                if (error) {
+                    showToast('清空失败: ' + error.message, 'error');
+                    return;
+                }
+                records = [];
+                refreshAll();
+                showToast('已清空所有数据', 'info');
+            }
+
+            // ================================================================
+            //  统计 & 透视
+            // ================================================================
+            function getStats() {
+                const total = records.reduce((s, r) => s + r.amount, 0);
+                const byType = { '加油': 0, '保养': 0, '保险': 0, '换件': 0 };
+                records.forEach(r => { if (byType.hasOwnProperty(r.type)) byType[r.type] += r.amount; });
+                return { total, byType };
+            }
+
+            function getPivotData() {
+                const monthMap = {};
+                records.forEach(r => {
+                    const month = r.date.slice(0, 7);
+                    if (!monthMap[month]) {
+                        monthMap[month] = { '加油': 0, '保养': 0, '保险': 0, '换件': 0, total: 0 };
+                    }
+                    monthMap[month][r.type] = (monthMap[month][r.type] || 0) + r.amount;
+                    monthMap[month].total += r.amount;
+                });
+                const months = Object.keys(monthMap).sort();
+                const rows = months.map(m => ({ month: m, ...monthMap[m] }));
+                const colTotals = { '加油': 0, '保养': 0, '保险': 0, '换件': 0, total: 0 };
+                rows.forEach(row => {
+                    TYPE_LIST.forEach(t => { colTotals[t] += row[t] || 0; });
+                    colTotals.total += row.total || 0;
+                });
+                return { rows, colTotals, months };
+            }
+
+            function getMonthlyTrend() {
+                const map = {};
+                records.forEach(r => {
+                    const key = r.date.slice(0, 7);
+                    if (!map[key]) map[key] = 0;
+                    map[key] += r.amount;
+                });
+                const sorted = Object.keys(map).sort();
+                return { labels: sorted, values: sorted.map(k => map[k]) };
+            }
+
+            // ================================================================
+            //  渲染 UI
+            // ================================================================
+            function renderStats() {
+                const stats = getStats();
+                statTotal.textContent = fmtMoney(stats.total);
+                statFuel.textContent = fmtMoney(stats.byType['加油'] || 0);
+                statMaintain.textContent = fmtMoney(stats.byType['保养'] || 0);
+                statInsure.textContent = fmtMoney(stats.byType['保险'] || 0);
+                statReplace.textContent = fmtMoney(stats.byType['换件'] || 0);
+            }
+
+            function renderDetail() {
+                if (records.length === 0) {
+                    detailBody.innerHTML = `
+                        <tr><td colspan="5">
+                            <div class="empty-state"><span class="big-icon">📭</span>还没有记录，添加一笔吧！</div>
+                        </td></tr>
+                    `;
+                    recordCount.textContent = '0 条';
+                    tableInfo.textContent = '共 0 条记录';
+                    return;
+                }
+                let html = '';
+                records.forEach(r => {
+                    const cls = TYPE_MAP[r.type] || 'fuel';
+                    html += `
+                        <tr>
+                            <td>${r.date}</td>
+                            <td><span class="type-badge ${cls}">${r.type}</span></td>
+                            <td><strong>${fmtMoney(r.amount)}</strong></td>
+                            <td>${r.note || '-'}</td>
+                            <td style="text-align:center;">
+                                <button class="btn btn-danger btn-sm btn-icon del-btn" data-id="${r.id}">🗑 删除</button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                detailBody.innerHTML = html;
+                recordCount.textContent = `${records.length} 条`;
+                tableInfo.textContent = `共 ${records.length} 条记录`;
+
+                detailBody.querySelectorAll('.del-btn').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const id = this.dataset.id;
+                        if (confirm('确定删除此记录吗？')) {
+                            deleteRecord(id);
+                        }
+                    });
+                });
+            }
+
+            function renderPivot() {
+                const { rows, colTotals } = getPivotData();
+                if (rows.length === 0) {
+                    pivotWrap.innerHTML = `
+                        <div class="pivot-empty">
+                            <span class="big-icon">📆</span>
+                            暂无数据，添加记录后自动生成月度透视
+                        </div>
+                    `;
+                    return;
+                }
+                let html = `<table class="pivot-table">
+                    <thead><tr>
+                        <th>月份</th>
+                        <th>⛽ 加油</th>
+                        <th>🔧 保养</th>
+                        <th>🛡️ 保险</th>
+                        <th>🔩 换件</th>
+                        <th>📊 月度合计</th>
+                    </tr></thead><tbody>`;
+                rows.forEach(row => {
+                    html += `<tr>
+                        <td class="month-label">${row.month}</td>
+                        <td>${fmtMoney(row['加油'] || 0)}</td>
+                        <td>${fmtMoney(row['保养'] || 0)}</td>
+                        <td>${fmtMoney(row['保险'] || 0)}</td>
+                        <td>${fmtMoney(row['换件'] || 0)}</td>
+                        <td class="row-total">${fmtMoney(row.total || 0)}</td>
+                    </tr>`;
+                });
+                html += `<tr style="background:#f8faff; font-weight:700;">
+                    <td style="text-align:left;">📌 合计</td>
+                    <td>${fmtMoney(colTotals['加油'] || 0)}</td>
+                    <td>${fmtMoney(colTotals['保养'] || 0)}</td>
+                    <td>${fmtMoney(colTotals['保险'] || 0)}</td>
+                    <td>${fmtMoney(colTotals['换件'] || 0)}</td>
+                    <td class="col-total">${fmtMoney(colTotals.total || 0)}</td>
+                </tr>`;
+                html += `</tbody></table>`;
+                pivotWrap.innerHTML = html;
+            }
+
+            // ================================================================
+            //  图表
+            // ================================================================
+            let pieChartInstance = null;
+            let barChartInstance = null;
+
+            function renderCharts() {
+                const stats = getStats();
+                const byType = stats.byType;
+
+                const pieData = TYPE_LIST.map(t => byType[t] || 0);
+                const pieColors = [COLORS.fuel, COLORS.maintain, COLORS.insure, COLORS.replace];
+                const pieCtx = document.getElementById('pieChart').getContext('2d');
+                if (pieChartInstance) pieChartInstance.destroy();
+                pieChartInstance = new Chart(pieCtx, {
+                    type: 'pie',
+                    data: {
+                        labels: TYPE_LIST,
+                        datasets: [{
+                            data: pieData,
+                            backgroundColor: pieColors,
+                            borderColor: '#fff',
+                            borderWidth: 2,
+                            hoverOffset: 8,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        plugins: {
+                            legend: { position: 'bottom', labels: { padding: 14, usePointStyle: true,
+                                    pointStyle: 'circle', font: { size: 13 } } },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(ctx) {
+                                        const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                                        const pct = total > 0 ? ((ctx.parsed / total) * 100).toFixed(1) : 0;
+                                        return `${ctx.label}: ¥${ctx.parsed.toFixed(2)} (${pct}%)`;
+                                    }
+                                }
+                            }
+                        },
+                        cutout: '42%',
+                    }
+                });
+
+                const monthly = getMonthlyTrend();
+                const barCtx = document.getElementById('barChart').getContext('2d');
+                if (barChartInstance) barChartInstance.destroy();
+                barChartInstance = new Chart(barCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: monthly.labels,
+                        datasets: [{
+                            label: '月度总费用 (¥)',
+                            data: monthly.values,
+                            backgroundColor: monthly.labels.map(() => '#3b82f6'),
+                            borderColor: '#2563eb',
+                            borderWidth: 1.5,
+                            borderRadius: 6,
+                            barPercentage: 0.6,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx =>
+                                    `¥${ctx.parsed.y.toFixed(2)}` } } },
+                        scales: {
+                            y: { beginAtZero: true, ticks: { callback: v => '¥' + v } },
+                            x: { grid: { display: false } }
+                        }
+                    }
+                });
+            }
+
+            function refreshAll() {
+                renderStats();
+                renderDetail();
+                renderPivot();
+                renderCharts();
+            }
+
+            // ================================================================
+            //  下载功能
+            // ================================================================
+            function downloadChart(instance, filename) {
+                if (!instance) { showToast('图表未加载', 'error'); return; }
+                try {
+                    const link = document.createElement('a');
+                    link.download = filename;
+                    link.href = instance.canvas.toDataURL('image/png');
+                    link.click();
+                    showToast('✅ 下载成功', 'success');
+                } catch (_) { showToast('下载失败', 'error'); }
+            }
+
+            function downloadCSV(data, filename, headers) {
+                if (!data || data.length === 0) { showToast('没有数据可下载', 'error'); return; }
+                let csv = '\uFEFF' + headers.join(',') + '\n';
+                data.forEach(row => {
+                    csv += row.map(v => `"${v}"`).join(',') + '\n';
+                });
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                link.download = filename;
+                link.href = URL.createObjectURL(blob);
+                link.click();
+                URL.revokeObjectURL(link.href);
+                showToast('✅ 下载成功', 'success');
+            }
+
+            function downloadPivotExcel() {
+                const { rows, colTotals } = getPivotData();
+                if (rows.length === 0) { showToast('没有数据可导出', 'error'); return; }
+                const wbData = [
+                    ['月份', '加油', '保养', '保险', '换件', '月度合计']
+                ];
+                rows.forEach(r => {
+                    wbData.push([r.month, r['加油'] || 0, r['保养'] || 0, r['保险'] || 0, r['换件'] || 0, r.total ||
+                        0
+                    ]);
+                });
+                wbData.push(['📌 合计', colTotals['加油'] || 0, colTotals['保养'] || 0, colTotals['保险'] || 0, colTotals[
+                    '换件'] || 0, colTotals.total || 0]);
+                const wb = XLSX.utils.book_new();
+                const ws = XLSX.utils.aoa_to_sheet(wbData);
+                XLSX.utils.book_append_sheet(wb, ws, '月度透视');
+                const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                const blob = new Blob([wbout], { type: 'application/octet-stream' });
+                const link = document.createElement('a');
+                link.download = `养车成本_月度透视_${new Date().toISOString().slice(0,10)}.xlsx`;
+                link.href = URL.createObjectURL(blob);
+                link.click();
+                URL.revokeObjectURL(link.href);
+                showToast('✅ 透视表 Excel 下载成功', 'success');
+            }
+
+            function downloadPivotCsv() {
+                const { rows, colTotals } = getPivotData();
+                if (rows.length === 0) { showToast('没有数据可导出', 'error'); return; }
+                const data = rows.map(r => [r.month, fmtMoney(r['加油'] || 0), fmtMoney(r['保养'] || 0), fmtMoney(r[
+                    '保险'] || 0), fmtMoney(r['换件'] || 0), fmtMoney(r.total || 0)]);
+                data.push(['📌 合计', fmtMoney(colTotals['加油'] || 0), fmtMoney(colTotals['保养'] || 0), fmtMoney(colTotals[
+                    '保险'] || 0), fmtMoney(colTotals['换件'] || 0), fmtMoney(colTotals.total || 0)]);
+                downloadCSV(data, `养车成本_月度透视_${new Date().toISOString().slice(0,10)}.csv`, ['月份', '加油', '保养',
+                    '保险', '换件', '月度合计'
+                ]);
+            }
+
+            function downloadDetailCsv() {
+                if (records.length === 0) { showToast('没有数据可导出', 'error'); return; }
+                const data = records.map(r => [r.date, r.type, fmtMoney(r.amount), r.note || '']);
+                downloadCSV(data, `养车成本_明细_${new Date().toISOString().slice(0,10)}.csv`, ['日期', '类型', '金额(元)',
+                    '备注'
+                ]);
+            }
+
+            // ================================================================
+            //  事件绑定
+            // ================================================================
+            function setDefaultDate() {
+                const d = new Date();
+                dateInput.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            }
+
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const date = dateInput.value;
+                const type = typeInput.value;
+                const amount = parseFloat(amountInput.value);
+                const note = noteInput.value.trim() || '';
+                if (!date) { showToast('请选择日期', 'error'); return; }
+                if (!type) { showToast('请选择费用类型', 'error'); return; }
+                if (!amount || amount <= 0) { showToast('请输入有效金额 (>0)', 'error'); return; }
+                addRecord(date, type, amount, note);
+                amountInput.value = '';
+                noteInput.value = '';
+                setDefaultDate();
+                amountInput.focus();
+            });
+
+            $('#clearAllBtn').addEventListener('click', clearAllRecords);
+
+            $('#downloadPieBtn').addEventListener('click', () => downloadChart(pieChartInstance,
+                `养车成本_饼图_${new Date().toISOString().slice(0,10)}.png`));
+            $('#downloadBarBtn').addEventListener('click', () => downloadChart(barChartInstance,
+                `养车成本_月度趋势_${new Date().toISOString().slice(0,10)}.png`));
+            $('#downloadPivotExcelBtn').addEventListener('click', downloadPivotExcel);
+            $('#downloadPivotCsvBtn').addEventListener('click', downloadPivotCsv);
+            $('#downloadDetailCsvBtn').addEventListener('click', downloadDetailCsv);
+
+            // ================================================================
+            //  初始化
+            // ================================================================
+            setDefaultDate();
+
+            console.log('🚗 养车成本系统 (Supabase) 启动，等待认证...');
+        })();
+    </script>
+
+</body>
+</html>
